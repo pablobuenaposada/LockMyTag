@@ -1,0 +1,4 @@
+# Scheduled jobs, run by supercronic in the scheduler container. Times are UTC.
+
+# Relearn every tag's safe places, see safe_places/learning.py
+0 */6 * * * python manage.py learn_places
