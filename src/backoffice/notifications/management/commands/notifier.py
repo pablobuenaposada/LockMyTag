@@ -5,7 +5,7 @@ import time
 
 from colorama import Fore
 from django.conf import settings
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from locations.models import TagLocation
@@ -24,6 +24,9 @@ class Command(BaseCommand):
     help = "Runs the lock notifier service"
 
     def handle(self, *args, **options):
+        if settings.NOTIFY_COOLDOWN_MINUTES is None:
+            raise CommandError("NOTIFY_COOLDOWN_MINUTES must be set")
+
         logger.info("Starting lock notifier service...")
 
         start_telegram_bot()

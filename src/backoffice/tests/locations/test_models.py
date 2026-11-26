@@ -35,7 +35,7 @@ class TestTag:
         for field in [
             field.name
             for field in Tag._meta.get_fields()
-            if field.name not in ["taglocation", "lock", "viewers"]
+            if field.name not in ["taglocation", "lock", "viewers", "safe_places"]
         ]:
             assert getattr(tag, field) == expected[field]
 

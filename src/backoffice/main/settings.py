@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     "account",
     "locks",
     "notifications",
+    "safe_places",
     "django_extensions",
     "rest_framework",
     "simple_history",
@@ -174,6 +175,6 @@ STATIC_ROOT = "/app/static"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # notifier settings
-NOTIFY_COOLDOWN_MINUTES = env.int("NOTIFY_COOLDOWN_MINUTES")
+NOTIFY_COOLDOWN_MINUTES = env.int("NOTIFY_COOLDOWN_MINUTES", default=None)
 NOTIFIER_SLEEP_SECONDS = 10
 TELEGRAM_TOKEN = env("TELEGRAM_TOKEN", default=None)
