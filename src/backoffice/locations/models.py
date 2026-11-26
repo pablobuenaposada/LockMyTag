@@ -32,6 +32,11 @@ class Tag(TimeStampedModel):
         related_name="visible_tags",
         help_text="Users allowed to see this tag on the map",
     )
+    places_enabled = models.BooleanField(
+        default=False,
+        verbose_name="learn safe places",
+        help_text="Learn the places this tag usually sits at and treat them as safe",
+    )
 
     objects = TagQuerySet.as_manager()
 

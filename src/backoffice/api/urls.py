@@ -7,4 +7,5 @@ urlpatterns = [
     re_path("locations/", include("api.locations.urls")),
     re_path("account/", include("api.account.urls")),
     re_path("locks/", include("api.locks.urls")),
+    re_path("places/", include("api.places.urls")),
 ]

@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     "account",
     "locks",
     "notifications",
+    "places",
     "django_extensions",
     "rest_framework",
     "simple_history",
@@ -170,3 +171,19 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 NOTIFY_COOLDOWN_MINUTES = env.int("NOTIFY_COOLDOWN_MINUTES")
 NOTIFIER_SLEEP_SECONDS = 10
 TELEGRAM_TOKEN = env("TELEGRAM_TOKEN", default=None)
+
+# safe places learning, see places/learning.py
+PLACES_LEARN_EVERY_HOURS = 6
+PLACES_LOOKBACK_DAYS = 30
+# reports this close to each other are the tag sitting still
+PLACES_STAY_RADIUS_METERS = 75
+PLACES_MIN_STAY_MINUTES = 15
+# longest silence between two reports that still counts as time spent there
+PLACES_MAX_GAP_HOURS = 3
+# stays this close to each other are the same place
+PLACES_CLUSTER_RADIUS_METERS = 150
+PLACES_MIN_RADIUS_METERS = 100
+PLACES_MAX_RADIUS_METERS = 300
+# a place has to earn it: this much time, spread over this many days
+PLACES_MIN_HOURS = 1
+PLACES_MIN_DAYS = 3

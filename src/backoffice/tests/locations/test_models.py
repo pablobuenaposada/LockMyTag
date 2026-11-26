@@ -17,6 +17,7 @@ class TestTag:
             "id": ANY,
             "name": "Test Tag",
             "emoji": "",
+            "places_enabled": False,
             "master_key": fake.bothify("?" * 28),
             "skn": fake.bothify("?" * 44),
             "sks": fake.bothify("?" * 44),
@@ -35,7 +36,7 @@ class TestTag:
         for field in [
             field.name
             for field in Tag._meta.get_fields()
-            if field.name not in ["taglocation", "lock", "viewers"]
+            if field.name not in ["taglocation", "lock", "viewers", "places"]
         ]:
             assert getattr(tag, field) == expected[field]
 

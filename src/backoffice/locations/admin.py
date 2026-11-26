@@ -1,13 +1,16 @@
 from django.contrib import admin
 from django.utils.html import format_html
 
+from places.learning import learn_places
+
 from .models import Tag, TagLocation
 
 
 class TagAdmin(admin.ModelAdmin):
     exclude = ("id",)
     readonly_fields = ("created", "modified")
-    list_display = ("name", "emoji", "who_can_see")
+    list_display = ("name", "emoji", "who_can_see", "places_enabled")
+    list_editable = ("places_enabled",)
     filter_horizontal = ("viewers",)
 
     @admin.display(description="shared with")
@@ -17,6 +20,13 @@ class TagAdmin(admin.ModelAdmin):
 
     def get_queryset(self, request):
         return super().get_queryset(request).prefetch_related("viewers")
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        # Learn straight away rather than leaving the tag with no places until
+        # the learner's next round. Also runs for the tick box in the list.
+        if obj.places_enabled and "places_enabled" in form.changed_data:
+            learn_places(obj)
 
 
 class TagLocationAdmin(admin.ModelAdmin):

@@ -16,4 +16,4 @@ class TagSummarySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Tag
-        fields = ("id", "name", "emoji", "created")
+        fields = ("id", "name", "emoji", "created", "places_enabled")

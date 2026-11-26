@@ -17,6 +17,7 @@ class TestsTagOutputSerializer:
             "id": str(tag.id),
             "name": tag.name,
             "emoji": tag.emoji,
+            "places_enabled": tag.places_enabled,
             "viewers": [],
             "master_key": tag.master_key,
             "skn": tag.skn,

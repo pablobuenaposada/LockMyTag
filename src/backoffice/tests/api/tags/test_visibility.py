@@ -43,7 +43,13 @@ class TestsTagVisibility:
     def test_a_viewer_is_not_given_the_keys(self, client):
         response = client.get(resolve_url("api:tags-list"), **auth("guest"))
 
-        assert set(response.data[0]) == {"id", "name", "emoji", "created"}
+        assert set(response.data[0]) == {
+            "id",
+            "name",
+            "emoji",
+            "created",
+            "places_enabled",
+        }
 
     def test_not_even_the_owner_is_given_the_keys(self, client):
         response = client.get(resolve_url("api:tags-list"), **auth("owner"))

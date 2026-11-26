@@ -3,6 +3,7 @@ import * as L from 'leaflet'
 import {
   fetchLatestLocationsForAllTags,
   fetchLocks,
+  fetchPlaces,
   fetchRoute,
   logout,
   setCredentials,
@@ -231,6 +232,100 @@ function showLockArea(lock, name, color) {
   })
 }
 
+// Safe places are green whatever the tag's colour, so they never read as a
+// lock area, which is drawn in the tag's colour
+const SAFE_PLACE_COLOR = '#16a34a'
+let placesLayer = null
+let placesTag = null
+const placeCircles = {}
+
+function clearPlaces() {
+  if (placesLayer) {
+    map.removeLayer(placesLayer)
+    placesLayer = null
+  }
+  placesTag = null
+  for (const id in placeCircles) delete placeCircles[id]
+  sidebar.querySelectorAll('.places-toggle').forEach((button) => {
+    button.textContent = 'Show'
+  })
+}
+
+function placeName(place, index) {
+  return place.label || `Place ${index + 1}`
+}
+
+function placeSummary(place) {
+  return place.source === 'manual'
+    ? 'added by hand'
+    : `${Math.round(place.hours_spent)} h over ${place.days_seen} days`
+}
+
+// Every place a tag counts as safe at once, so you can see how its usual
+// whereabouts are covered. Places marked unsafe are listed but never drawn.
+function showPlaces(tagId, places, name) {
+  clearPlaces()
+  const circles = places
+    .map((place, index) => [place, index])
+    .filter(([place]) => place.is_safe)
+    .map(([place, index]) => {
+      const circle = L.circle([place.latitude, place.longitude], {
+        pane: 'lockArea',
+        radius: place.radius,
+        color: SAFE_PLACE_COLOR,
+        weight: 2,
+        opacity: 0.85,
+        dashArray: '2 4',
+        fillColor: SAFE_PLACE_COLOR,
+        fillOpacity: 0.12,
+      }).bindPopup(
+        `<b>${escapeHtml(name)}</b><br>Safe place · ${escapeHtml(placeName(place, index))}<br>`
+        + `${escapeHtml(placeSummary(place))} · ${escapeHtml(place.radius)} m<br>`
+        + `<a href="https://www.google.com/maps?q=${place.latitude},${place.longitude}" target="_blank">View on Google Maps</a>`,
+      )
+      placeCircles[place.id] = circle
+      return circle
+    })
+  if (!circles.length)
+    return
+  placesLayer = L.featureGroup(circles).addTo(map)
+  placesTag = tagId
+  map.fitBounds(placesLayer.getBounds(), {
+    paddingBottomRight: [250, 0],
+    maxZoom: 17,
+    animate: true,
+  })
+}
+
+function placesHtml(loc, places) {
+  const adminLink = `${window.location.origin}/admin/places/place/?tag__name=${encodeURIComponent(loc.name)}`
+  if (!loc.placesEnabled) {
+    return `<div class="tag-places">
+      <div class="tag-section-title">Safe places</div>
+      <div class="places-note">Not learning safe places for this tag.
+        <a href="${window.location.origin}/admin/locations/tag/${encodeURIComponent(loc.tag)}/change/">Turn on</a></div>
+    </div>`
+  }
+  const rows = places.length
+    ? places
+        .map(
+          (place, index) => `<button type="button" class="place-row${place.is_safe ? '' : ' not-safe'}" data-place="${escapeHtml(place.id)}"
+            title="${place.is_safe ? 'Show this place' : 'Marked as not safe'}" ${place.is_safe ? '' : 'disabled'}>
+            <span class="place-name">${escapeHtml(placeName(place, index))}</span>
+            <span class="place-summary">${escapeHtml(place.is_safe ? placeSummary(place) : 'not safe')}</span>
+          </button>`,
+        )
+        .join('')
+    : '<div class="places-note">Still learning — it needs a few days of history.</div>'
+  return `<div class="tag-places">
+    <div class="tag-section-title">Safe places
+      ${places.some(place => place.is_safe) ? '<button type="button" class="places-toggle">Show</button>' : ''}
+    </div>
+    ${rows}
+    <div class="places-edit"><a href="${adminLink}">edit safe places</a></div>
+  </div>`
+}
+
 function clearRoute() {
   if (routeFrame) {
     cancelAnimationFrame(routeFrame)
@@ -451,6 +546,7 @@ async function loadMap() {
   const markersByTag = {}
   const schedulesByTag = {}
   const locksByTag = {}
+  const placesByTag = {}
   const colorByTag = Object.fromEntries(
     locations.map(loc => [loc.tag, tagColor(loc.colorIndex)]),
   )
@@ -460,7 +556,11 @@ async function loadMap() {
 
   await Promise.all(
     locations.map(async (loc) => {
-      const locks = await fetchLocks(loc.tag)
+      const [locks, places] = await Promise.all([
+        fetchLocks(loc.tag),
+        loc.placesEnabled ? fetchPlaces(loc.tag) : [],
+      ])
+      placesByTag[loc.tag] = places
       locksByTag[loc.tag] = locks
       schedulesByTag[loc.tag] = locks.flatMap(lock =>
         lock.schedules.map(s => ({
@@ -516,6 +616,7 @@ async function loadMap() {
   function resetView() {
     clearRoute()
     clearLockArea()
+    clearPlaces()
     map.closePopup()
     sidebar
       .querySelectorAll('.tag-schedules.visible')
@@ -574,6 +675,7 @@ async function loadMap() {
         }<span class="tag-name">${escapeHtml(loc.name)}</span>${batteryIconSvg(loc.battery)}<span class="tag-time">(${timeSince(loc.timestamp)})</span></div>
         <div class="tag-schedules">${schedulesHtml}
           <div class="tag-schedules-edit"><a href="${window.location.origin}/admin/locks/lock/?tag__name=${encodeURIComponent(loc.name)}">edit lock schedules</a></div>
+          ${placesHtml(loc, placesByTag[loc.tag] || [])}
           <div class="tag-route">
             <div class="tag-route-title">Past route</div>
             <label>from <input type="date" class="route-start" value="${defaultStart}" max="${defaultEnd}"></label>
@@ -593,6 +695,8 @@ async function loadMap() {
     const name = row.getAttribute('data-tag')
     const tagId = row.getAttribute('data-tag-id')
     const routePanel = row.querySelector('.tag-route')
+    const placesPanel = row.querySelector('.tag-places')
+    const places = placesByTag[tagId] || []
     const status = routePanel.querySelector('.route-status')
 
     row.addEventListener('click', () => {
@@ -610,6 +714,7 @@ async function loadMap() {
       if (!alreadyOpen) {
         clearRoute()
         clearLockArea()
+        clearPlaces()
         sidebar
           .querySelectorAll('.schedule-pin.active')
           .forEach(pin => pin.classList.remove('active'))
@@ -647,6 +752,36 @@ async function loadMap() {
             .querySelectorAll(`.schedule-pin[data-lock="${pin.dataset.lock}"]`)
             .forEach(sibling => sibling.classList.add('active'))
         }
+      })
+    })
+
+    // Same as the route controls: a click here is about places, not the tag
+    placesPanel.addEventListener('click', event => event.stopPropagation())
+
+    placesPanel.querySelector('.places-toggle')?.addEventListener('click', (event) => {
+      if (placesTag === tagId) {
+        clearPlaces()
+        return
+      }
+      showPlaces(tagId, places, name)
+      event.currentTarget.textContent = 'Hide'
+    })
+
+    placesPanel.querySelectorAll('.place-row').forEach((placeRow) => {
+      placeRow.addEventListener('click', () => {
+        if (placesTag !== tagId) {
+          showPlaces(tagId, places, name)
+          placesPanel.querySelector('.places-toggle').textContent = 'Hide'
+        }
+        const circle = placeCircles[placeRow.dataset.place]
+        if (!circle)
+          return
+        map.fitBounds(circle.getBounds(), {
+          paddingBottomRight: [250, 0],
+          maxZoom: 17,
+          animate: true,
+        })
+        circle.openPopup()
       })
     })
 

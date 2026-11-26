@@ -84,6 +84,7 @@ export function fetchLatestLocationsForAllTags() {
               tag: location.tag,
               name: tag.name,
               emoji: tag.emoji,
+              placesEnabled: tag.places_enabled,
               colorIndex: index,
               longitude: location.longitude,
               latitude: location.latitude,
@@ -109,4 +110,8 @@ export function fetchRoute(uuid, start, end) {
 
 export function fetchLocks(uuid) {
   return requestJson(`/api/locks/${uuid}?status=active`)
+}
+
+export function fetchPlaces(uuid) {
+  return requestJson(`/api/places/${uuid}`)
 }
