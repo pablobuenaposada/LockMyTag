@@ -68,7 +68,7 @@ export function fetchLatestLocation(uuid) {
   return requestJson(`/api/locations/latest/${uuid}`)
 }
 
-export function fetchLatestLocationsForAllTags() {
+export function fetchLatestLocationsForAllTags(onProgress = () => {}) {
   return fetchTags()
     .then((tags) => {
       // Colour follows this order, so index by age: a new tag appends rather
@@ -77,6 +77,8 @@ export function fetchLatestLocationsForAllTags() {
       const oldestFirst = [...tags].sort((a, b) =>
         a.created.localeCompare(b.created),
       )
+      let done = 0
+      onProgress(done, oldestFirst.length)
       const locationPromises = oldestFirst.map(
         (tag, index) =>
           fetchLatestLocation(tag.id)
@@ -90,7 +92,8 @@ export function fetchLatestLocationsForAllTags() {
               timestamp: location.timestamp,
               battery: location.battery,
             }))
-            .catch(() => null), // Skip if fetch fails (e.g., 404)
+            .catch(() => null) // Skip if fetch fails (e.g., 404)
+            .finally(() => onProgress(++done, oldestFirst.length)),
       )
       return Promise.all(locationPromises)
     })

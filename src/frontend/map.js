@@ -445,8 +445,31 @@ async function showRoute(tag, name, color, start, end, statusElement) {
     : `${route.count} points`
 }
 
+function setLoadingText(text) {
+  document.getElementById('loading-text').textContent = text
+}
+
+function setLoading(visible) {
+  if (visible) {
+    setLoadingText('Retrieving tags...')
+  }
+  document.getElementById('loading').classList.toggle('hidden', !visible)
+}
+
 async function loadMap() {
-  const locations = await fetchLatestLocationsForAllTags()
+  setLoading(true)
+  try {
+    await loadMapContent()
+  }
+  finally {
+    setLoading(false)
+  }
+}
+
+async function loadMapContent() {
+  const locations = await fetchLatestLocationsForAllTags((done, total) =>
+    setLoadingText(`Retrieving tag ${Math.min(done + 1, total)}/${total}`),
+  )
   const seen = new Set()
   const markersByTag = {}
   const schedulesByTag = {}

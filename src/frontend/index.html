@@ -1,5 +1,6 @@
 <html>
   <head>
+    <meta charset="utf-8" />
     <title>LockMyTag</title>
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
     <link rel="stylesheet" href="vendor/maplibre-gl/maplibre-gl.css" />
@@ -52,6 +53,12 @@
         </button>
       </div>
       <div id="tags-list"></div>
+    </div>
+    <div id="loading" role="status" aria-live="polite">
+      <div class="loading-box">
+        <div class="loading-spinner" aria-hidden="true"></div>
+        <span id="loading-text">Retrieving tags...</span>
+      </div>
     </div>
     <div id="map">
       <script type="module" src="map.js"></script>
