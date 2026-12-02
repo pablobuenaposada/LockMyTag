@@ -226,3 +226,4 @@ __marimo__/
 postgres-data
 node_modules/
 *.lockmytag
+.env.prod
