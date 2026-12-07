@@ -113,3 +113,7 @@ export function fetchRoute(uuid, start, end) {
 export function fetchLocks(uuid) {
   return requestJson(`/api/locks/${uuid}?status=active`)
 }
+
+export function fetchSafePlaces(uuid) {
+  return requestJson(`/api/safe-places/${uuid}`)
+}

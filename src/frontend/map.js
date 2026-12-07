@@ -4,6 +4,7 @@ import {
   fetchLatestLocationsForAllTags,
   fetchLocks,
   fetchRoute,
+  fetchSafePlaces,
   logout,
   setCredentials,
   UnauthorizedError,
@@ -231,6 +232,118 @@ function showLockArea(lock, name, color) {
   })
 }
 
+// Safe places are green whatever the tag's colour, so they never read as a
+// lock area, which is drawn in the tag's colour
+const SAFE_PLACE_COLOR = '#16a34a'
+let placesLayer = null
+let placesTag = null
+const placeCircles = {}
+
+function clearPlaces() {
+  if (placesLayer) {
+    map.removeLayer(placesLayer)
+    placesLayer = null
+  }
+  placesTag = null
+  for (const id in placeCircles) delete placeCircles[id]
+  sidebar.querySelectorAll('.places-toggle').forEach((button) => {
+    button.textContent = 'Show'
+  })
+}
+
+// The sidebar sits over the right of the map and is a share of the window, so
+// measure it rather than guess, or what is meant to be centred ends up behind it
+const SIDEBAR_MIN_WIDTH = 260 // as in styles.css
+
+function sidebarWidth() {
+  // Still hidden while the map first loads, when it measures nothing
+  return Math.max(
+    document.getElementById('sidebar').offsetWidth,
+    SIDEBAR_MIN_WIDTH,
+  )
+}
+
+function sidebarPadding() {
+  return [sidebarWidth(), 0]
+}
+
+// Flying rather than panning: places are often kilometres apart, and a pan at
+// street level streams every tile in between, which flickers like scrolling
+// too fast. Flying zooms out first, so there is far less to draw on the way.
+function fitPlace(bounds) {
+  map.flyToBounds(bounds, {
+    paddingBottomRight: sidebarPadding(),
+    maxZoom: 17,
+    duration: 1,
+  })
+}
+
+function placeName(place, index) {
+  return place.label || `Place ${index + 1}`
+}
+
+function placeSummary(place) {
+  return place.source === 'manual'
+    ? 'added by hand'
+    : `${Math.round(place.hours_spent)} h over ${place.days_seen} days`
+}
+
+// Every place a tag counts as safe at once, so you can see how its usual
+// whereabouts are covered. Ignored places are listed but never drawn.
+function showPlaces(tagId, places, name, { fit = true } = {}) {
+  clearPlaces()
+  const circles = places
+    .map((place, index) => [place, index])
+    .filter(([place]) => !place.ignored)
+    .map(([place, index]) => {
+      const circle = L.circle([place.latitude, place.longitude], {
+        pane: 'lockArea',
+        radius: place.radius,
+        color: SAFE_PLACE_COLOR,
+        weight: 2,
+        opacity: 0.85,
+        dashArray: '2 4',
+        fillColor: SAFE_PLACE_COLOR,
+        fillOpacity: 0.12,
+      }).bindPopup(
+        `<b>${escapeHtml(name)}</b><br>Safe place · ${escapeHtml(placeName(place, index))}<br>`
+        + `${escapeHtml(placeSummary(place))} · ${escapeHtml(place.radius)} m<br>`
+        + `<a href="https://www.google.com/maps?q=${place.latitude},${place.longitude}" target="_blank">View on Google Maps</a>`,
+      )
+      placeCircles[place.id] = circle
+      return circle
+    })
+  if (!circles.length)
+    return
+  placesLayer = L.featureGroup(circles).addTo(map)
+  placesTag = tagId
+  if (fit)
+    fitPlace(placesLayer.getBounds())
+}
+
+function placesHtml(loc, places, color) {
+  const adminLink = `${window.location.origin}/admin/safe_places/safeplace/?tag__name=${encodeURIComponent(loc.name)}`
+  const rows = places.length
+    ? places
+        .map(
+          (place, index) => `<button type="button" class="place-row${place.ignored ? ' ignored' : ''}" data-place="${escapeHtml(place.id)}"
+            title="${place.ignored ? 'Ignored: not counted as safe' : 'Show this place'}" ${place.ignored ? 'disabled' : ''}>
+            <span class="place-name">${escapeHtml(placeName(place, index))}</span>
+            <span class="place-summary">${escapeHtml(place.ignored ? 'ignored' : placeSummary(place))}</span>
+          </button>`,
+        )
+        .join('')
+    : '<div class="places-note">None yet — they appear once the tag has a few days of history.</div>'
+  // The rows take the tag's own colour, so they read as part of its panel
+  return `<div class="tag-places" style="--tag-color:${color}">
+    <div class="tag-section-title">Safe places
+      ${places.some(place => !place.ignored) ? '<button type="button" class="places-toggle">Show</button>' : ''}
+    </div>
+    ${rows}
+    <div class="places-edit"><a href="${adminLink}">edit safe places</a></div>
+  </div>`
+}
+
 function clearRoute() {
   if (routeFrame) {
     cancelAnimationFrame(routeFrame)
@@ -250,8 +363,13 @@ const ROUTE_TAIL_FRACTION = 0.07
 const ROUTE_POINT_RADIUS = 3
 const stillPlease = window.matchMedia('(prefers-reduced-motion: reduce)')
 
-function zoomToTag(latLng) {
-  map.setView(latLng, map.getMaxZoom(), { animate: true })
+// Flies for the same reason as fitPlace: tags are often far apart. The popup
+// waits for the landing, as an open popup pans the map to fit itself and that
+// would fight the flight.
+function zoomToTag(marker) {
+  marker.closePopup()
+  map.once('moveend', () => marker.openPopup())
+  map.flyTo(marker.getLatLng(), map.getMaxZoom(), { duration: 1 })
 }
 
 function endpointMarker(latLng, fillColor, name, label, timestamp) {
@@ -474,6 +592,7 @@ async function loadMapContent() {
   const markersByTag = {}
   const schedulesByTag = {}
   const locksByTag = {}
+  const placesByTag = {}
   const colorByTag = Object.fromEntries(
     locations.map(loc => [loc.tag, tagColor(loc.colorIndex)]),
   )
@@ -483,7 +602,11 @@ async function loadMapContent() {
 
   await Promise.all(
     locations.map(async (loc) => {
-      const locks = await fetchLocks(loc.tag)
+      const [locks, places] = await Promise.all([
+        fetchLocks(loc.tag),
+        fetchSafePlaces(loc.tag),
+      ])
+      placesByTag[loc.tag] = places
       locksByTag[loc.tag] = locks
       schedulesByTag[loc.tag] = locks.flatMap(lock =>
         lock.schedules.map(s => ({
@@ -517,7 +640,9 @@ async function loadMapContent() {
            View on Google Maps
          </a>`,
       )
-      .on('click', () => zoomToTag(marker.getLatLng()))
+      // bindPopup opens it on click first; zoomToTag closes it again before
+      // anything is drawn and reopens it on landing
+      .on('click', () => zoomToTag(marker))
     markersByTag[loc.name] = marker
   })
 
@@ -529,9 +654,12 @@ async function loadMapContent() {
   function showAllTags() {
     if (!bounds.length)
       return
-    map.fitBounds(bounds, {
+    // Flies like a tag or a safe place does, and on the first load it
+    // zooms in from the whole world
+    map.flyToBounds(bounds, {
       paddingTopLeft: [60, 60],
-      paddingBottomRight: [310, 60],
+      paddingBottomRight: [sidebarWidth() + 60, 60],
+      duration: 1,
     })
   }
 
@@ -539,6 +667,7 @@ async function loadMapContent() {
   function resetView() {
     clearRoute()
     clearLockArea()
+    clearPlaces()
     map.closePopup()
     sidebar
       .querySelectorAll('.tag-schedules.visible')
@@ -597,6 +726,7 @@ async function loadMapContent() {
         }<span class="tag-name">${escapeHtml(loc.name)}</span>${batteryIconSvg(loc.battery)}<span class="tag-time">(${timeSince(loc.timestamp)})</span></div>
         <div class="tag-schedules">${schedulesHtml}
           <div class="tag-schedules-edit"><a href="${window.location.origin}/admin/locks/lock/?tag__name=${encodeURIComponent(loc.name)}">edit lock schedules</a></div>
+          ${placesHtml(loc, placesByTag[loc.tag] || [], colorByTag[loc.tag])}
           <div class="tag-route">
             <div class="tag-route-title">Past route</div>
             <label>from <input type="date" class="route-start" value="${defaultStart}" max="${defaultEnd}"></label>
@@ -616,6 +746,8 @@ async function loadMapContent() {
     const name = row.getAttribute('data-tag')
     const tagId = row.getAttribute('data-tag-id')
     const routePanel = row.querySelector('.tag-route')
+    const placesPanel = row.querySelector('.tag-places')
+    const places = placesByTag[tagId] || []
     const status = routePanel.querySelector('.route-status')
 
     row.addEventListener('click', () => {
@@ -633,6 +765,7 @@ async function loadMapContent() {
       if (!alreadyOpen) {
         clearRoute()
         clearLockArea()
+        clearPlaces()
         sidebar
           .querySelectorAll('.schedule-pin.active')
           .forEach(pin => pin.classList.remove('active'))
@@ -640,10 +773,8 @@ async function loadMapContent() {
       }
 
       const marker = markersByTag[name]
-      if (marker) {
-        marker.openPopup()
-        zoomToTag(marker.getLatLng())
-      }
+      if (marker)
+        zoomToTag(marker)
     })
 
     row.querySelectorAll('.schedule-pin').forEach((pin) => {
@@ -670,6 +801,37 @@ async function loadMapContent() {
             .querySelectorAll(`.schedule-pin[data-lock="${pin.dataset.lock}"]`)
             .forEach(sibling => sibling.classList.add('active'))
         }
+      })
+    })
+
+    // Same as the route controls: a click here is about places, not the tag
+    placesPanel.addEventListener('click', event => event.stopPropagation())
+
+    placesPanel.querySelector('.places-toggle')?.addEventListener('click', (event) => {
+      if (placesTag === tagId) {
+        clearPlaces()
+        return
+      }
+      showPlaces(tagId, places, name)
+      event.currentTarget.textContent = 'Hide'
+    })
+
+    placesPanel.querySelectorAll('.place-row').forEach((placeRow) => {
+      placeRow.addEventListener('click', () => {
+        // Only this place is framed: framing them all first would start a
+        // second zoom that this one then has to fight
+        if (placesTag !== tagId) {
+          showPlaces(tagId, places, name, { fit: false })
+          placesPanel.querySelector('.places-toggle').textContent = 'Hide'
+        }
+        const circle = placeCircles[placeRow.dataset.place]
+        if (!circle)
+          return
+        map.closePopup()
+        // Opened mid-zoom, the popup pans the map to fit itself from wherever
+        // the animation happens to be, which knocks the circle off centre
+        map.once('moveend', () => circle.openPopup())
+        fitPlace(circle.getBounds())
       })
     })
 
