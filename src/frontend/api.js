@@ -68,7 +68,10 @@ export function fetchLatestLocation(uuid) {
   return requestJson(`/api/locations/latest/${uuid}`)
 }
 
-export function fetchLatestLocationsForAllTags(onProgress = () => {}) {
+// Everything the map shows about each tag. A tag's location, locks and safe
+// places are fetched together rather than one round after another, and it only
+// counts as done for the progress once all three are back.
+export function fetchTagsForMap(onProgress = () => {}) {
   return fetchTags()
     .then((tags) => {
       // Colour follows this order, so index by age: a new tag appends rather
@@ -79,23 +82,31 @@ export function fetchLatestLocationsForAllTags(onProgress = () => {}) {
       )
       let done = 0
       onProgress(done, oldestFirst.length)
-      const locationPromises = oldestFirst.map(
-        (tag, index) =>
-          fetchLatestLocation(tag.id)
-            .then(location => ({
-              tag: location.tag,
-              name: tag.name,
-              emoji: tag.emoji,
-              colorIndex: index,
-              longitude: location.longitude,
-              latitude: location.latitude,
-              timestamp: location.timestamp,
-              battery: location.battery,
-            }))
-            .catch(() => null) // Skip if fetch fails (e.g., 404)
-            .finally(() => onProgress(++done, oldestFirst.length)),
+      const tagPromises = oldestFirst.map((tag, index) =>
+        Promise.all([
+          fetchLatestLocation(tag.id).catch(() => null), // Skip if fetch fails (e.g., 404)
+          fetchLocks(tag.id),
+          fetchSafePlaces(tag.id),
+        ])
+          .then(([location, locks, safePlaces]) =>
+            location
+              ? {
+                  tag: location.tag,
+                  name: tag.name,
+                  emoji: tag.emoji,
+                  colorIndex: index,
+                  longitude: location.longitude,
+                  latitude: location.latitude,
+                  timestamp: location.timestamp,
+                  battery: location.battery,
+                  locks,
+                  safePlaces,
+                }
+              : null,
+          )
+          .finally(() => onProgress(++done, oldestFirst.length)),
       )
-      return Promise.all(locationPromises)
+      return Promise.all(tagPromises)
     })
     .then(locations => locations.filter(loc => loc !== null))
 }

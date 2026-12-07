@@ -1,10 +1,8 @@
 import { maplibreGL } from '@maplibre/maplibre-gl-leaflet'
 import * as L from 'leaflet'
 import {
-  fetchLatestLocationsForAllTags,
-  fetchLocks,
   fetchRoute,
-  fetchSafePlaces,
+  fetchTagsForMap,
   logout,
   setCredentials,
   UnauthorizedError,
@@ -585,7 +583,7 @@ async function loadMap() {
 }
 
 async function loadMapContent() {
-  const locations = await fetchLatestLocationsForAllTags((done, total) =>
+  const locations = await fetchTagsForMap((done, total) =>
     setLoadingText(`Retrieving tag ${Math.min(done + 1, total)}/${total}`),
   )
   const seen = new Set()
@@ -600,23 +598,17 @@ async function loadMapContent() {
     locations.map(loc => [loc.tag, tagHue(loc.colorIndex)]),
   )
 
-  await Promise.all(
-    locations.map(async (loc) => {
-      const [locks, places] = await Promise.all([
-        fetchLocks(loc.tag),
-        fetchSafePlaces(loc.tag),
-      ])
-      placesByTag[loc.tag] = places
-      locksByTag[loc.tag] = locks
-      schedulesByTag[loc.tag] = locks.flatMap(lock =>
-        lock.schedules.map(s => ({
-          ...s,
-          latitude: lock.latitude,
-          longitude: lock.longitude,
-        })),
-      )
-    }),
-  )
+  locations.forEach((loc) => {
+    placesByTag[loc.tag] = loc.safePlaces
+    locksByTag[loc.tag] = loc.locks
+    schedulesByTag[loc.tag] = loc.locks.flatMap(lock =>
+      lock.schedules.map(s => ({
+        ...s,
+        latitude: lock.latitude,
+        longitude: lock.longitude,
+      })),
+    )
+  })
 
   locations.forEach((loc) => {
     let lat = Number(loc.latitude)
