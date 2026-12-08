@@ -212,6 +212,7 @@ function showLockArea(lock, name, color) {
     weight: 2,
     opacity: 0.85,
     dashArray: '6 4',
+    className: 'lock-area-circle', // its dashes march round, see styles.css
     fillColor: color,
     fillOpacity: 0.1,
   })
@@ -301,6 +302,7 @@ function showPlaces(tagId, places, name, { fit = true } = {}) {
         weight: 2,
         opacity: 0.85,
         dashArray: '2 4',
+        className: 'safe-place-circle', // its dashes march round, see styles.css
         fillColor: SAFE_PLACE_COLOR,
         fillOpacity: 0.12,
       }).bindPopup(

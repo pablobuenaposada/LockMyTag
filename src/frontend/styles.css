@@ -546,3 +546,33 @@ body {
 .places-edit {
   text-align: center;
 }
+
+/* Safe place and lock area outlines march round their circle. One step is one
+   dash plus its gap, which keeps the loop seamless: 2 + 4 for a safe place,
+   6 + 4 for a lock area. Their durations keep both at the same speed. */
+.safe-place-circle {
+  animation: safe-place-march 0.6s linear infinite;
+}
+
+@keyframes safe-place-march {
+  to {
+    stroke-dashoffset: -6;
+  }
+}
+
+.lock-area-circle {
+  animation: lock-area-march 1s linear infinite;
+}
+
+@keyframes lock-area-march {
+  to {
+    stroke-dashoffset: -10;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .safe-place-circle,
+  .lock-area-circle {
+    animation: none;
+  }
+}
