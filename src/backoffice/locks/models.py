@@ -13,15 +13,28 @@ class Lock(TimeStampedModel):
     STATUS_CHOICES = [(STATUS_ACTIVE, "Active"), (STATUS_INACTIVE, "Inactive")]
 
     tag = models.ForeignKey(Tag, on_delete=models.CASCADE)
-    latitude = models.FloatField(help_text="center latitude")
-    longitude = models.FloatField(help_text="center longitude")
-    radius = models.IntegerField(help_text="in meters")
+    # The area is optional: without one, the tag has to be in one of its active
+    # safe places, which with no schedules makes a lock on safe places alone
+    latitude = models.FloatField(null=True, blank=True, help_text="center latitude")
+    longitude = models.FloatField(null=True, blank=True, help_text="center longitude")
+    radius = models.IntegerField(null=True, blank=True, help_text="in meters")
     status = models.CharField(
         max_length=8, choices=STATUS_CHOICES, default=STATUS_ACTIVE
     )
 
     history = HistoricalRecords()
     objects = LockManager()
+
+    def clean(self):
+        super().clean()
+        area = (self.latitude, self.longitude, self.radius)
+        if any(value is None for value in area) and any(
+            value is not None for value in area
+        ):
+            raise ValidationError(
+                "Give the area a latitude, a longitude and a radius, or none of "
+                "them to rely on the tag's safe places alone"
+            )
 
 
 class LockSchedule(models.Model):

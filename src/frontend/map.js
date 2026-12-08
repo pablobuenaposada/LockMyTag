@@ -193,7 +193,7 @@ function clearLockArea() {
 
 // The circle a scheduled lock watches: centre plus its radius in metres, drawn
 // so you can see whether the tag is meant to be inside it right now
-function showLockArea(lock, name, color) {
+function showLockArea(lock, name, color, hasActivePlaces) {
   clearLockArea()
 
   const when = lock.schedules
@@ -218,8 +218,9 @@ function showLockArea(lock, name, color) {
     fillOpacity: 0.1,
   })
     .bindPopup(
-      `<b>${escapeHtml(name)}</b><br>Lock area · ${escapeHtml(lock.radius)} m<br>${when}<br>`
-      + `<a href="https://www.google.com/maps?q=${lock.latitude},${lock.longitude}" target="_blank">View on Google Maps</a>`,
+      `<b>${escapeHtml(name)}</b><br>Lock area · ${escapeHtml(lock.radius)} m<br>${when}<br>${
+        hasActivePlaces ? 'Its active safe places count too<br>' : ''
+      }<a href="https://www.google.com/maps?q=${lock.latitude},${lock.longitude}" target="_blank">View on Google Maps</a>`,
     )
     .addTo(map)
 
@@ -612,6 +613,8 @@ async function loadMapContent() {
         ...s,
         latitude: lock.latitude,
         longitude: lock.longitude,
+        // A lock without an area relies on the tag's safe places alone
+        hasArea: lock.radius !== null,
       })),
     )
   })
@@ -711,7 +714,13 @@ async function loadMapContent() {
             .map((s) => {
               return `<div class="tag-schedule">
       <span>${escapeHtml(`${daysOfWeek[s.day]} ${withoutSeconds(s.start_time)} - ${withoutSeconds(s.end_time)}`)}</span>
-      <button type="button" class="schedule-pin" data-lock="${s.lock}" title="Show this lock's area">📍</button>
+      ${
+        s.hasArea
+          ? `<button type="button" class="schedule-pin" data-lock="${s.lock}" title="Show this lock's area">📍</button>
+             <span class="schedule-safe-places plus-safe-places" title="Outside the area is fine too, inside the tag's active safe places"
+               ${(placesByTag[loc.tag] || []).some(place => place.active) ? '' : 'hidden'}>+ safe places</span>`
+          : '<span class="schedule-safe-places" title="No area: only the tag\'s active safe places count">safe places</span>'
+      }
     </div>`
             })
             .join('')
@@ -793,7 +802,12 @@ async function loadMapContent() {
         // Clicking the pin that opened the area puts it away; any other pin
         // shows its lock and lights every pin sharing that lock
         if (!wasOpenedByThisPin) {
-          showLockArea(lock, name, colorByTag[tagId])
+          showLockArea(
+            lock,
+            name,
+            colorByTag[tagId],
+            places.some(place => place.active),
+          )
           lockAreaPin = pin
           row
             .querySelectorAll(`.schedule-pin[data-lock="${pin.dataset.lock}"]`)
@@ -825,6 +839,11 @@ async function loadMapContent() {
           await setSafePlaceActive(place.id, active)
           place.active = active
           wrapper.title = 'Active'
+          // The lock lines say whether safe places count, so they follow
+          const anyActive = places.some(candidate => candidate.active)
+          row.querySelectorAll('.plus-safe-places').forEach((chip) => {
+            chip.hidden = !anyActive
+          })
         }
         catch (error) {
           // Back to what the server still has

@@ -42,6 +42,12 @@ class SafePlace(TimeStampedModel):
             self.latitude, self.longitude, other.latitude, other.longitude
         )
 
+    def contains(self, latitude, longitude):
+        return (
+            distance_meters(self.latitude, self.longitude, latitude, longitude)
+            <= self.radius
+        )
+
     def overlaps(self, other):
         """Circles that merely touch do not overlap."""
         return self.distance_to(other) < self.radius + other.radius

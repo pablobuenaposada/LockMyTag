@@ -65,3 +65,11 @@ class TestSafePlaceOverlap:
         self.home.radius = 150
         with pytest.raises(ValidationError):
             self.home.save()
+
+
+class TestSafePlaceContains:
+    def test_inside_and_outside(self):
+        place = SafePlace(latitude=HOME[0], longitude=HOME[1], radius=100)
+
+        assert place.contains(HOME[0] + 0.0008, HOME[1])  # about 90 m
+        assert not place.contains(HOME[0] + 0.001, HOME[1])  # about 110 m

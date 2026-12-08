@@ -45,24 +45,38 @@ class TestLock:
         ]:
             assert getattr(lock, field) == expected[field]
 
+    def test_only_the_tag_is_mandatory(self):
+        with pytest.raises(IntegrityError) as e:
+            Lock.objects.create()
+
+        assert 'null value in column "tag_id"' in str(e.value)
+
+    def test_without_an_area(self):
+        # Relies on the tag's safe places alone
+        lock = Lock(tag=baker.make(Tag))
+        lock.full_clean()
+        lock.save()
+
+        assert lock.radius is None
+
     @pytest.mark.parametrize(
-        "fields, error",
+        "area",
         [
-            ({}, 'null value in column "latitude"'),
-            ({"latitude": 1}, 'null value in column "longitude"'),
-            ({"longitude": 1}, 'null value in column "latitude"'),
-            ({"latitude": 1, "longitude": 1}, 'null value in column "radius"'),
-            (
-                {"latitude": 1, "longitude": 1, "radius": 1},
-                'null value in column "tag_id"',
-            ),
+            {"latitude": 1},
+            {"longitude": 1},
+            {"radius": 1},
+            {"latitude": 1, "longitude": 1},
+            {"latitude": 1, "radius": 1},
         ],
     )
-    def test_mandatory_fields(self, fields, error):
-        with pytest.raises(IntegrityError) as e:
-            Lock.objects.create(**fields)
+    def test_an_area_needs_all_three(self, area):
+        lock = Lock(tag=baker.make(Tag), **area)
 
-        assert error in str(e.value)
+        with pytest.raises(ValidationError, match="latitude, a longitude and a radius"):
+            lock.full_clean()
+
+    def test_with_an_area(self):
+        Lock(tag=baker.make(Tag), latitude=1, longitude=1, radius=1).full_clean()
 
 
 @pytest.mark.django_db

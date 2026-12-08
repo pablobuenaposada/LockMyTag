@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from locations.models import TagLocation
 from locks.models import Lock
-from locks.utils import is_within_radius
+from locks.utils import where_safe
 from notifications.telegram import send_message, start_telegram_bot
 
 logging.basicConfig(
@@ -42,13 +42,8 @@ class Command(BaseCommand):
 
                 if lock:
                     logger.info(f"Lock found for tag {location.tag.name}")
-                    if not is_within_radius(
-                        lock.latitude,
-                        lock.longitude,
-                        location.latitude,
-                        location.longitude,
-                        lock.radius,
-                    ):
+                    safe_in = where_safe(lock, location.latitude, location.longitude)
+                    if safe_in is None:
                         if (
                             location.tag.id not in last_notified
                             or last_notified[location.tag.id]
@@ -75,16 +70,16 @@ class Command(BaseCommand):
                             # was previously out of bounds
                             del last_notified[location.tag.id]
                             logger.info(
-                                f"{Fore.GREEN}Tag {location.tag.name} is back within bounds, notifying ...{Fore.RESET}"
+                                f"{Fore.GREEN}Tag {location.tag.name} is back within bounds, {safe_in}, notifying ...{Fore.RESET}"
                             )
                             asyncio.run(
                                 send_message(
-                                    f"✅ Tag {location.tag.name} is back within bounds seen <a href='https://www.google.com/maps?q={location.latitude},{location.longitude}'>here</a> at {location.timestamp}"
+                                    f"✅ Tag {location.tag.name} is back within bounds, {safe_in}, seen <a href='https://www.google.com/maps?q={location.latitude},{location.longitude}'>here</a> at {location.timestamp}"
                                 )
                             )
                         else:
                             logger.info(
-                                f"{Fore.GREEN}Tag {location.tag.name} is within bounds{Fore.RESET}"
+                                f"{Fore.GREEN}Tag {location.tag.name} is within bounds, {safe_in}{Fore.RESET}"
                             )
                 else:
                     # no lock found, treat as "back within bounds" if previously notified

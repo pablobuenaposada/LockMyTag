@@ -266,6 +266,15 @@ body {
     transform 0.15s ease;
 }
 
+/* In place of the pin for a lock without an area, which has nothing to draw */
+.schedule-safe-places {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 6%);
+  color: #555;
+  font-size: 11px;
+}
+
 .schedule-pin:hover {
   opacity: 1;
 }
