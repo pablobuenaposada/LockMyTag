@@ -5,6 +5,7 @@ import {
   fetchTagsForMap,
   logout,
   setCredentials,
+  setSafePlaceActive,
   UnauthorizedError,
 } from './api.js'
 import { batteryIconSvg } from './battery.js'
@@ -284,34 +285,30 @@ function placeSummary(place) {
     : `${Math.round(place.hours_spent)} h over ${place.days_seen} days`
 }
 
-// Every place a tag counts as safe at once, so you can see how its usual
-// whereabouts are covered. Ignored places are listed but never drawn.
-// Drawn in the tag's colour like a lock area; the short marching dots, against
-// a lock area's long dashes, are what tell the two apart
+// Every place of a tag at once, so you can see how its usual whereabouts are
+// covered. Drawn in the tag's colour like a lock area; the short marching
+// dots, against a lock area's long dashes, tell the two apart.
 function showPlaces(tagId, places, name, color, { fit = true } = {}) {
   clearPlaces()
-  const circles = places
-    .map((place, index) => [place, index])
-    .filter(([place]) => !place.ignored)
-    .map(([place, index]) => {
-      const circle = L.circle([place.latitude, place.longitude], {
-        pane: 'lockArea',
-        radius: place.radius,
-        color,
-        weight: 2,
-        opacity: 0.85,
-        dashArray: '2 4',
-        className: 'safe-place-circle', // its dashes march round, see styles.css
-        fillColor: color,
-        fillOpacity: 0.12,
-      }).bindPopup(
-        `<b>${escapeHtml(name)}</b><br>Safe place · ${escapeHtml(placeName(place, index))}<br>`
-        + `${escapeHtml(placeSummary(place))} · ${escapeHtml(place.radius)} m<br>`
-        + `<a href="https://www.google.com/maps?q=${place.latitude},${place.longitude}" target="_blank">View on Google Maps</a>`,
-      )
-      placeCircles[place.id] = circle
-      return circle
-    })
+  const circles = places.map((place, index) => {
+    const circle = L.circle([place.latitude, place.longitude], {
+      pane: 'lockArea',
+      radius: place.radius,
+      color,
+      weight: 2,
+      opacity: 0.85,
+      dashArray: '2 4',
+      className: 'safe-place-circle', // its dashes march round, see styles.css
+      fillColor: color,
+      fillOpacity: 0.12,
+    }).bindPopup(
+      `<b>${escapeHtml(name)}</b><br>Safe place · ${escapeHtml(placeName(place, index))}<br>`
+      + `${escapeHtml(placeSummary(place))} · ${escapeHtml(place.radius)} m<br>`
+      + `<a href="https://www.google.com/maps?q=${place.latitude},${place.longitude}" target="_blank">View on Google Maps</a>`,
+    )
+    placeCircles[place.id] = circle
+    return circle
+  })
   if (!circles.length)
     return
   placesLayer = L.featureGroup(circles).addTo(map)
@@ -325,18 +322,26 @@ function placesHtml(loc, places, color) {
   const rows = places.length
     ? places
         .map(
-          (place, index) => `<button type="button" class="place-row${place.ignored ? ' ignored' : ''}" data-place="${escapeHtml(place.id)}"
-            title="${place.ignored ? 'Ignored: not counted as safe' : 'Show this place'}" ${place.ignored ? 'disabled' : ''}>
-            <span class="place-name">${escapeHtml(placeName(place, index))}</span>
-            <span class="place-summary">${escapeHtml(place.ignored ? 'ignored' : placeSummary(place))}</span>
-          </button>`,
+          // Ticked when the place is active, that is counted as safe; anyone
+          // who can see the tag may change it. It sits beside the row, as a
+          // button cannot hold another control.
+          (place, index) => `<div class="place-item">
+            <span class="place-active" title="Active">
+              <input type="checkbox" aria-label="Active" data-place="${escapeHtml(place.id)}"
+                ${place.active ? 'checked' : ''}>
+            </span>
+            <button type="button" class="place-row" data-place="${escapeHtml(place.id)}">
+              <span class="place-name">${escapeHtml(placeName(place, index))}</span>
+              <span class="place-summary">${escapeHtml(placeSummary(place))}</span>
+            </button>
+          </div>`,
         )
         .join('')
     : '<div class="places-note">None yet — they appear once the tag has a few days of history.</div>'
   // The rows take the tag's own colour, so they read as part of its panel
   return `<div class="tag-places" style="--tag-color:${color}">
     <div class="tag-section-title">Safe places
-      ${places.some(place => !place.ignored) ? '<button type="button" class="places-toggle">Show</button>' : ''}
+      ${places.length ? '<button type="button" class="places-toggle">Show</button>' : ''}
     </div>
     ${rows}
     <div class="places-edit"><a href="${adminLink}">edit safe places</a></div>
@@ -807,6 +812,32 @@ async function loadMapContent() {
       }
       showPlaces(tagId, places, name, colorByTag[tagId])
       event.currentTarget.textContent = 'Hide'
+    })
+
+    placesPanel.querySelectorAll('.place-active input').forEach((tick) => {
+      tick.addEventListener('change', async () => {
+        const place = places.find(candidate => String(candidate.id) === tick.dataset.place)
+        const active = tick.checked
+        const wrapper = tick.parentElement
+        // One save at a time, and nothing to click twice while it is on its way
+        tick.disabled = true
+        try {
+          await setSafePlaceActive(place.id, active)
+          place.active = active
+          wrapper.title = 'Active'
+        }
+        catch (error) {
+          // Back to what the server still has
+          tick.checked = place.active
+          wrapper.title
+            = error instanceof UnauthorizedError
+              ? 'Not allowed — or the session expired; reload to log in again'
+              : 'Could not save, try again'
+        }
+        finally {
+          tick.disabled = false
+        }
+      })
     })
 
     placesPanel.querySelectorAll('.place-row').forEach((placeRow) => {

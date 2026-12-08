@@ -498,21 +498,34 @@ body {
   cursor: pointer;
 }
 
+/* One rounded, tinted line per place, holding the tick box and the row that
+   zooms to it: the tint is on the line, so the box sits inside it */
+.place-item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tag-color) 14%, transparent);
+}
+
+.place-item:hover {
+  background: color-mix(in srgb, var(--tag-color) 28%, transparent);
+}
+
 .place-row {
   display: flex;
+  flex: 1;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
   padding: 4px 6px;
   border: 0;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--tag-color) 14%, transparent);
+  background: none;
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-
-.place-row:hover {
-  background: color-mix(in srgb, var(--tag-color) 28%, transparent);
 }
 
 .place-row:focus-visible {
@@ -520,11 +533,63 @@ body {
   outline-offset: 2px;
 }
 
-.place-row.ignored {
-  background: none;
-  color: #999;
-  text-decoration: line-through;
-  cursor: default;
+/* The tooltip lives on the wrapper, so it still shows while the tick box is
+   locked during a save: a disabled one shows none of its own in some browsers */
+.place-active {
+  display: flex;
+}
+
+/* Drawn in the tag's colour rather than left to the browser, to match the
+   tinted line and the Show button: a soft outlined square that fills with the
+   tag's colour when active, its white tick popping in with a slight overshoot */
+.place-active input {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid color-mix(in srgb, var(--tag-color) 65%, white);
+  border-radius: 5px;
+  background: rgb(255 255 255 / 85%) center / 0 0 no-repeat;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    background-size 0.2s cubic-bezier(0.3, 1.6, 0.5, 1),
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.1s ease;
+}
+
+.place-active input:hover {
+  border-color: var(--tag-color);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tag-color) 22%, transparent);
+}
+
+.place-active input:active {
+  transform: scale(0.88);
+}
+
+.place-active input:checked {
+  border-color: var(--tag-color);
+  background-color: var(--tag-color);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 5.2l2 2L8 3' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-size: 11px 11px;
+}
+
+.place-active input:focus-visible {
+  outline: 2px solid #2f6fed;
+  outline-offset: 2px;
+}
+
+/* Locked while a change is being saved */
+.place-active input:disabled {
+  cursor: progress;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .place-active input {
+    transition: none;
+  }
 }
 
 .place-name {

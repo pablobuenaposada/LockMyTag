@@ -242,10 +242,9 @@ def _plan(tag, clusters):
         if not candidates:
             planned.append(found)
             continue
-        # An ignored place must win, or the tag would become safe right where
-        # someone said it should not be
-        ignored = [place for place in candidates if place.ignored]
-        place = min(ignored or candidates, key=found.distance_to)
+        # A place someone approved wins, so their decision stays with it
+        approved = [place for place in candidates if place.active]
+        place = min(approved or candidates, key=found.distance_to)
         for name in (
             "latitude",
             "longitude",
@@ -265,9 +264,11 @@ def _plan(tag, clusters):
 @transaction.atomic
 def learn_places(tag, now=None):
     """
-    Relearn a tag's places from its recent history. Learned places no longer
-    found are removed, unless marked ignored: dropping one would let it be
-    learned again as safe. Manual places are never changed.
+    Relearn a tag's places from its recent history. New places start inactive,
+    so none is safe until someone ticks it. Learned places no longer found are
+    removed unless someone made them active, as that decision is worth
+    keeping; one still inactive was only ever a suggestion. Manual places are
+    never changed.
     """
     now = now or timezone.now()
     since = now - datetime.timedelta(days=LOOKBACK_DAYS)
@@ -284,7 +285,7 @@ def learn_places(tag, now=None):
 
     # Out of the way first, so they cannot block a place moving onto them
     for place in gone:
-        if not place.ignored:
+        if not place.active:
             place.delete()
 
     # A place moving onto where another one still sits is refused until that
@@ -304,7 +305,7 @@ def learn_places(tag, now=None):
     # Whatever is still refused overlaps something that is staying put
     for place in pending:
         logger.warning(f"Not saving {place}: it overlaps another safe place")
-        if place.pk and not place.ignored:
+        if place.pk and not place.active:
             place.delete()
 
     return tag.safe_places.all()

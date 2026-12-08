@@ -128,3 +128,26 @@ export function fetchLocks(uuid) {
 export function fetchSafePlaces(uuid) {
   return requestJson(`/api/safe-places/${uuid}`)
 }
+
+// Ticks or unticks whether a safe place is active. Anyone who can see the tag
+// may; for anyone else the place is not found.
+export async function setSafePlaceActive(id, active) {
+  const csrfToken = await getCsrfToken()
+  const response = await fetch(
+    `${window.location.origin}/api/safe-places/place/${id}`,
+    {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': csrfToken,
+      },
+      body: JSON.stringify({ active }),
+    },
+  )
+  if (response.status === 401 || response.status === 403)
+    throw new UnauthorizedError()
+  if (!response.ok)
+    throw new Error('Could not save')
+  return response.json()
+}

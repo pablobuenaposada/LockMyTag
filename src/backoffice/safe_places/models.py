@@ -23,9 +23,9 @@ class SafePlace(TimeStampedModel):
     latitude = models.FloatField(help_text="center latitude")
     longitude = models.FloatField(help_text="center longitude")
     radius = models.IntegerField(help_text="in meters")
-    ignored = models.BooleanField(
+    active = models.BooleanField(
         default=False,
-        help_text="Tick if the tag spends time here but it should not count as safe",
+        help_text="Tick once you have checked the tag is safe here: only active places count as safe",
     )
     source = models.CharField(
         max_length=8, choices=Source.choices, default=Source.MANUAL

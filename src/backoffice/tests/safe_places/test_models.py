@@ -43,8 +43,8 @@ class TestSafePlaceOverlap:
 
         assert SafePlace.objects.count() == 2
 
-    def test_an_ignored_place_still_counts(self):
-        self.home.ignored = True
+    def test_an_inactive_place_still_counts(self):
+        self.home.active = False
         self.home.save()
 
         with pytest.raises(ValidationError):

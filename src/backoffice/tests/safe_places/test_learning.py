@@ -196,7 +196,8 @@ class TestLearnPlaces:
 
         place = SafePlace.objects.get(tag=self.tag)
         assert place.source == SafePlace.Source.LEARNED
-        assert not place.ignored
+        # Not safe until someone ticks it
+        assert not place.active
         assert (place.latitude, place.longitude) == pytest.approx(HOME)
         # Ten hours a night, plus the silence between nights: nothing says the
         # tag left, so each gap counts, up to the cap
@@ -234,15 +235,15 @@ class TestLearnPlaces:
 
         assert not SafePlace.objects.exists()
 
-    def test_an_ignored_place_is_kept(self, monkeypatch):
+    def test_an_active_place_is_kept(self, monkeypatch):
         monkeypatch.setattr(learning, "LOOKBACK_DAYS", 30)
         make_locations(self.tag, nights_at_home(3))
         learn_places(self.tag, now=self.now)
-        SafePlace.objects.update(ignored=True)
+        SafePlace.objects.update(active=True)
 
         learn_places(self.tag, now=self.now + datetime.timedelta(days=60))
 
-        assert SafePlace.objects.filter(ignored=True).exists()
+        assert SafePlace.objects.filter(active=True).exists()
 
     def test_a_label_does_not_keep_a_place(self, monkeypatch):
         monkeypatch.setattr(learning, "LOOKBACK_DAYS", 30)
@@ -272,25 +273,54 @@ class TestLearnPlaces:
         manual.refresh_from_db()
         assert manual.hours_spent == 0
 
-    def test_a_place_found_on_top_of_an_ignored_one_stays_ignored(self):
-        ignored = baker.make(
+    def test_an_active_place_found_again_stays_active(self):
+        active = baker.make(
             SafePlace,
             tag=self.tag,
             source=SafePlace.Source.LEARNED,
             latitude=NEAR_HOME[0],
             longitude=NEAR_HOME[1],
             radius=100,
-            ignored=True,
+            active=True,
         )
         make_locations(self.tag, nights_at_home(5))
 
         learn_places(self.tag, now=self.now)
 
-        # The ignored place moved onto what was found, rather than a safe
-        # place appearing next to it
+        # It moved onto what was found, rather than an inactive place
+        # appearing next to it
         place = SafePlace.objects.get()
-        assert place.pk == ignored.pk
-        assert place.ignored
+        assert place.pk == active.pk
+        assert place.active
+        assert (place.latitude, place.longitude) == pytest.approx(HOME)
+
+    def test_an_active_place_wins_over_a_nearer_inactive_one(self):
+        active = baker.make(
+            SafePlace,
+            tag=self.tag,
+            source=SafePlace.Source.LEARNED,
+            latitude=HOME[0] - 0.0012,  # about 130 m south
+            longitude=HOME[1],
+            radius=100,
+            active=True,
+        )
+        baker.make(
+            SafePlace,
+            tag=self.tag,
+            source=SafePlace.Source.LEARNED,
+            latitude=HOME[0] + 0.0009,  # about 100 m north
+            longitude=HOME[1],
+            radius=100,
+        )
+        make_locations(self.tag, nights_at_home(5))
+
+        learn_places(self.tag, now=self.now)
+
+        # The active one was moved onto what was found, and the inactive one,
+        # though nearer, was dropped
+        place = SafePlace.objects.get()
+        assert place.pk == active.pk
+        assert place.active
         assert (place.latitude, place.longitude) == pytest.approx(HOME)
 
     def test_the_nearest_overlapping_place_is_the_one_updated(self):

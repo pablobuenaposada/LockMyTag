@@ -11,7 +11,7 @@ class SafePlaceAdmin(admin.ModelAdmin):
         "id",
         "tag__name",
         "label",
-        "ignored",
+        "active",
         "source",
         "radius",
         "hours_spent",
@@ -19,8 +19,8 @@ class SafePlaceAdmin(admin.ModelAdmin):
         "last_seen",
         "google_maps_link",
     )
-    list_editable = ("label", "ignored")
-    list_filter = ["tag__name", "source", "ignored"]
+    list_editable = ("label", "active")
+    list_filter = ["tag__name", "source", "active"]
     ordering = ["tag__name", "-hours_spent"]
     # Anything added here is drawn by a person, so it stays manual
     readonly_fields = (
