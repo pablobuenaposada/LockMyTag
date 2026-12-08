@@ -231,9 +231,6 @@ function showLockArea(lock, name, color) {
   })
 }
 
-// Safe places are green whatever the tag's colour, so they never read as a
-// lock area, which is drawn in the tag's colour
-const SAFE_PLACE_COLOR = '#16a34a'
 let placesLayer = null
 let placesTag = null
 const placeCircles = {}
@@ -289,7 +286,9 @@ function placeSummary(place) {
 
 // Every place a tag counts as safe at once, so you can see how its usual
 // whereabouts are covered. Ignored places are listed but never drawn.
-function showPlaces(tagId, places, name, { fit = true } = {}) {
+// Drawn in the tag's colour like a lock area; the short marching dots, against
+// a lock area's long dashes, are what tell the two apart
+function showPlaces(tagId, places, name, color, { fit = true } = {}) {
   clearPlaces()
   const circles = places
     .map((place, index) => [place, index])
@@ -298,12 +297,12 @@ function showPlaces(tagId, places, name, { fit = true } = {}) {
       const circle = L.circle([place.latitude, place.longitude], {
         pane: 'lockArea',
         radius: place.radius,
-        color: SAFE_PLACE_COLOR,
+        color,
         weight: 2,
         opacity: 0.85,
         dashArray: '2 4',
         className: 'safe-place-circle', // its dashes march round, see styles.css
-        fillColor: SAFE_PLACE_COLOR,
+        fillColor: color,
         fillOpacity: 0.12,
       }).bindPopup(
         `<b>${escapeHtml(name)}</b><br>Safe place · ${escapeHtml(placeName(place, index))}<br>`
@@ -806,7 +805,7 @@ async function loadMapContent() {
         clearPlaces()
         return
       }
-      showPlaces(tagId, places, name)
+      showPlaces(tagId, places, name, colorByTag[tagId])
       event.currentTarget.textContent = 'Hide'
     })
 
@@ -815,7 +814,7 @@ async function loadMapContent() {
         // Only this place is framed: framing them all first would start a
         // second zoom that this one then has to fight
         if (placesTag !== tagId) {
-          showPlaces(tagId, places, name, { fit: false })
+          showPlaces(tagId, places, name, colorByTag[tagId], { fit: false })
           placesPanel.querySelector('.places-toggle').textContent = 'Hide'
         }
         const circle = placeCircles[placeRow.dataset.place]
